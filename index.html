@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sorteio da virada</title>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@600&family=Karla:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef0f8;--fg:#161b3d;--card:#fff;--gold:#8a6200}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11163a;--fg:#f1efff;--card:#1c2354;--gold:#f2c14e}}
+:root[data-theme="dark"]{--bg:#11163a;--fg:#f1efff;--card:#1c2354;--gold:#f2c14e}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 Karla,sans-serif}
+main{max-width:30rem;margin:auto;padding:2rem 1.2rem}
+h1,.big{font-family:"Bodoni Moda",serif;line-height:1.1}
+h1{font-size:2.4rem;margin:0 0 .5rem}
+.big{font-size:2rem;color:var(--gold);margin:1rem 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#estante{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px;min-height:96px;border-bottom:6px solid var(--gold);margin:1rem 0}
+#estante i{width:22px;border-radius:3px 3px 0 0}
+form{background:var(--card);padding:1rem;border-radius:8px}
+label{display:block;font-weight:700;margin-bottom:.8rem}
+input,button{font:inherit;width:100%;padding:.7rem;border-radius:6px;border:1px solid var(--gold);background:var(--bg);color:var(--fg)}
+button{background:var(--fg);color:var(--bg);font-weight:700;cursor:pointer}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Sorteio da virada</h1>
+<p>Guarde um livro em segredo. À meia-noite de 1º de janeiro de 2027 (horário de Brasília), um deles vira a leitura do grupo. Se deixar o nome em branco, sua participação fica anônima.</p>
+<div class="big" id="relogio"></div>
+<div id="estante"></div>
+<p id="conta">Abrindo a estante…</p>
+<form id="form" hidden>
+<label>Seu nome (opcional)<input id="nome" maxlength="40" placeholder="Anônimo"></label>
+<label>Livro (e autor)<input id="livro" maxlength="120" required></label>
+<button>Guardar meu livro</button>
+</form>
+<p id="aviso" role="status"></p>
+</main>
+<script>
+const API = "https://script.google.com/macros/s/AKfycbwKYuXThNg0ZT85AOHtainOCwvyFkGADZNLWMZgbNrz7dXG2qxvZcK7fmOCAicpJBE9/exec";
+const FIM = Date.parse("2027-01-01T00:00:00-03:00");
+const $ = id => document.getElementById(id);
+
+// Identificador anônimo guardado neste navegador
+let uid = localStorage.getItem("sorteio_uid");
+if (!uid) {
+  uid = crypto.randomUUID();
+  localStorage.setItem("sorteio_uid", uid);
+}
+
+let dados = null, preenchido = false, timer = null;
+
+async function buscar() {
+  try {
+    const r = await fetch(`${API}?uid=${encodeURIComponent(uid)}`);
+    dados = await r.json();
+    if (dados.meu && !preenchido) {
+      if (dados.meu.nome !== "Anônimo") $("nome").value = dados.meu.nome;
+      $("livro").value = dados.meu.livro;
+      preenchido = true;
+    }
+    // Para de consultar só quando o resultado já estiver definido
+    if (timer && dados.fase === "revelado" && (dados.vencedor || dados.total === 0)) {
+      clearInterval(timer);
+      timer = null;
+    }
+    desenhar();
+  } catch (e) {
+    $("conta").textContent = "Não consegui abrir a estante. Verifique sua conexão e recarregue a página.";
+  }
+}
+
+function desenhar() {
+  const r = FIM - Date.now();
+  const acabou = r <= 0;
+
+  if (!acabou) {
+    const s = Math.floor(r / 1000), p = n => String(n).padStart(2, "0");
+    $("relogio").textContent = `${Math.floor(s / 86400)}d ${p(Math.floor(s / 3600) % 24)}h ${p(Math.floor(s / 60) % 60)}min ${p(s % 60)}s`;
+  }
+
+  $("form").hidden = acabou || !dados || !dados.form;
+  if (!dados) return;
+
+  // Estante sem títulos: só mostra quantos livros foram guardados
+  const total = dados.total || 0;
+  const cores = ["#c8475d", "#3f8f83", "#d69a2d", "#6d63c9"];
+  $("estante").replaceChildren(...Array.from({ length: total }, (_, i) => {
+    const e = document.createElement("i");
+    e.style.height = 60 + (i * 23) % 35 + "px";
+    e.style.background = cores[i % 4];
+    return e;
+  }));
+
+  if (acabou) {
+    if (dados.vencedor) {
+      const nome = dados.vencedor.nome;
+      $("relogio").textContent = "📖 " + dados.vencedor.livro;
+      $("conta").textContent = (nome === "Anônimo" ? "Sugestão anônima." : "Sugestão de " + nome + ".") + " Feliz ano novo e boa leitura!";
+    } else if (total === 0) {
+      $("relogio").textContent = "Nenhum livro foi guardado.";
+      $("conta").textContent = "";
+    } else {
+      $("conta").textContent = "Revelando…";
+    }
+  } else {
+    $("conta").textContent = (total === 1 ? "1 livro guardado." : total + " livros guardados.") +
+      (dados.meu ? " O seu: " + dados.meu.livro + "." : "");
+  }
+}
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (Date.now() >= FIM) return;
+  const nome = $("nome").value.trim();
+  const livro = $("livro").value.trim();
+  if (!livro) return;
+  $("aviso").textContent = "Guardando…";
+  try {
+    const r = await fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ uid, nome, livro })
+    });
+    const j = await r.json();
+    $("aviso").textContent = j.ok
+      ? "Livro guardado. Dá para trocar até a meia-noite."
+      : (j.erro || "Não foi possível guardar.");
+    if (j.ok) buscar();
+  } catch (err) {
+    $("aviso").textContent = "Não foi possível guardar. Tente de novo.";
+  }
+};
+
+buscar();
+timer = setInterval(buscar, 15000);
+setInterval(desenhar, 1000);
+</script>
+</body>
+</html>
