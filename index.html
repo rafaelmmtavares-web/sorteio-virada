@@ -19,7 +19,9 @@ h1{font-size:2.4rem;margin:0 0 .5rem}
 #estante i{width:22px;border-radius:3px 3px 0 0}
 form{background:var(--card);padding:1rem;border-radius:8px}
 label{display:block;font-weight:700;margin-bottom:.8rem}
-input,button{font:inherit;width:100%;padding:.7rem;border-radius:6px;border:1px solid var(--gold);background:var(--bg);color:var(--fg)}
+small{display:block;font-weight:400;opacity:.8}
+input,textarea,button{font:inherit;width:100%;padding:.7rem;border-radius:6px;border:1px solid var(--gold);background:var(--bg);color:var(--fg)}
+textarea{min-height:7rem;resize:vertical}
 button{background:var(--fg);color:var(--bg);font-weight:700;cursor:pointer}
 [hidden]{display:none}
 </style>
@@ -27,14 +29,14 @@ button{background:var(--fg);color:var(--bg);font-weight:700;cursor:pointer}
 <body>
 <main>
 <h1>Sorteio da virada</h1>
-<p>Guarde um livro em segredo. À meia-noite de 1º de janeiro de 2027 (horário de Brasília), um deles vira a leitura do grupo. Se deixar o nome em branco, sua participação fica anônima.</p>
+<p>Indique até três livros em segredo. À meia-noite de 1º de janeiro de 2027 (horário de Brasília), o sistema escolhe uma pessoa ao acaso e um dos livros dela vira a leitura do grupo. Cada participante tem a mesma chance, independente de quantos livros indicou. Se deixar o nome em branco, sua participação fica anônima.</p>
 <div class="big" id="relogio"></div>
 <div id="estante"></div>
 <p id="conta">Abrindo a estante…</p>
 <form id="form" hidden>
 <label>Seu nome (opcional)<input id="nome" maxlength="40" placeholder="Anônimo"></label>
-<label>Livro (e autor)<input id="livro" maxlength="120" required></label>
-<button>Guardar meu livro</button>
+<label>Livros que você indica<small>Um por linha, até 3</small><textarea id="livro" rows="4" required></textarea></label>
+<button>Guardar meus livros</button>
 </form>
 <p id="aviso" role="status"></p>
 </main>
@@ -58,11 +60,11 @@ async function buscar() {
     dados = await r.json();
     if (dados.meu && !preenchido) {
       if (dados.meu.nome !== "Anônimo") $("nome").value = dados.meu.nome;
-      $("livro").value = dados.meu.livro;
+      $("livro").value = dados.meu.livros.join("\n");
       preenchido = true;
     }
     // Para de consultar só quando o resultado já estiver definido
-    if (timer && dados.fase === "revelado" && (dados.vencedor || dados.total === 0)) {
+    if (timer && dados.fase === "revelado" && (dados.vencedor || dados.totalLivros === 0)) {
       clearInterval(timer);
       timer = null;
     }
@@ -84,10 +86,10 @@ function desenhar() {
   $("form").hidden = acabou || !dados || !dados.form;
   if (!dados) return;
 
-  // Estante sem títulos: só mostra quantos livros foram guardados
-  const total = dados.total || 0;
+  // Estante sem títulos: uma barra por livro guardado
+  const totalLivros = dados.totalLivros || 0;
   const cores = ["#c8475d", "#3f8f83", "#d69a2d", "#6d63c9"];
-  $("estante").replaceChildren(...Array.from({ length: total }, (_, i) => {
+  $("estante").replaceChildren(...Array.from({ length: totalLivros }, (_, i) => {
     const e = document.createElement("i");
     e.style.height = 60 + (i * 23) % 35 + "px";
     e.style.background = cores[i % 4];
@@ -99,15 +101,15 @@ function desenhar() {
       const nome = dados.vencedor.nome;
       $("relogio").textContent = "📖 " + dados.vencedor.livro;
       $("conta").textContent = (nome === "Anônimo" ? "Sugestão anônima." : "Sugestão de " + nome + ".") + " Feliz ano novo e boa leitura!";
-    } else if (total === 0) {
+    } else if (totalLivros === 0) {
       $("relogio").textContent = "Nenhum livro foi guardado.";
       $("conta").textContent = "";
     } else {
       $("conta").textContent = "Revelando…";
     }
   } else {
-    $("conta").textContent = (total === 1 ? "1 livro guardado." : total + " livros guardados.") +
-      (dados.meu ? " O seu: " + dados.meu.livro + "." : "");
+    $("conta").textContent = (totalLivros === 1 ? "1 livro guardado." : totalLivros + " livros guardados.") +
+      (dados.meu ? " Os seus: " + dados.meu.livros.join(", ") + "." : "");
   }
 }
 
@@ -126,7 +128,7 @@ $("form").onsubmit = async e => {
     });
     const j = await r.json();
     $("aviso").textContent = j.ok
-      ? "Livro guardado. Dá para trocar até a meia-noite."
+      ? "Livros guardados. Dá para trocar até a meia-noite."
       : (j.erro || "Não foi possível guardar.");
     if (j.ok) buscar();
   } catch (err) {
